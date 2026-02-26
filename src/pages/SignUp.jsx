@@ -1,16 +1,95 @@
-import { useState, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, useRef, useEffect, useCallback } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { sendOtp, resendOtp, verifyOtpAndCreateAccount, loginWithGoogle } from '../services/authService.js'
 
 export default function SignUp() {
+    const navigate = useNavigate()
     const [step, setStep] = useState(1)
     const [email, setEmail] = useState('')
+    const [password, setPassword] = useState('')
+    const [confirmPassword, setConfirmPassword] = useState('')
     const [otp, setOtp] = useState(['', '', '', '', '', ''])
+    const [loading, setLoading] = useState(false)
+    const [error, setError] = useState('')
+    const [resendTimer, setResendTimer] = useState(0)
     const inputRefs = useRef([])
 
-    const handleInitialSubmit = (e) => {
+    // Resend countdown timer
+    useEffect(() => {
+        if (resendTimer <= 0) return
+        const id = setInterval(() => setResendTimer((t) => t - 1), 1000)
+        return () => clearInterval(id)
+    }, [resendTimer])
+
+    const handleInitialSubmit = async (e) => {
         e.preventDefault()
-        if (email) {
+        setError('')
+
+        if (!email) return
+
+        if (password.length < 6) {
+            setError('Password must be at least 6 characters.')
+            return
+        }
+
+        if (password !== confirmPassword) {
+            setError('Passwords do not match.')
+            return
+        }
+
+        setLoading(true)
+        try {
+            await sendOtp(email)
+            setResendTimer(30)
             setStep(2)
+        } catch (err) {
+            setError(err.message)
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    const handleVerifyAndCreate = async () => {
+        setError('')
+        const otpString = otp.join('')
+
+        if (otpString.length !== 6) {
+            setError('Please enter the complete 6-digit code.')
+            return
+        }
+
+        setLoading(true)
+        try {
+            await verifyOtpAndCreateAccount(email, otpString, password)
+            navigate('/signin')
+        } catch (err) {
+            setError(err.message)
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    const handleResend = async () => {
+        setError('')
+        try {
+            await resendOtp(email)
+            setResendTimer(30)
+            setOtp(['', '', '', '', '', ''])
+        } catch (err) {
+            setError(err.message)
+            if (err.cooldownRemaining) {
+                setResendTimer(err.cooldownRemaining)
+            }
+        }
+    }
+
+    const handleGoogleSignUp = async () => {
+        setError('')
+        try {
+            await loginWithGoogle()
+            navigate('/askme')
+        } catch (err) {
+            setError(err.message)
         }
     }
 
@@ -32,13 +111,25 @@ export default function SignUp() {
         }
     }
 
+    const handleOtpPaste = useCallback((e) => {
+        e.preventDefault()
+        const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6)
+        if (!pasted) return
+        const digits = pasted.split('')
+        const newOtp = [...otp]
+        digits.forEach((d, i) => { newOtp[i] = d })
+        setOtp(newOtp)
+        const focusIdx = Math.min(digits.length, 5)
+        inputRefs.current[focusIdx]?.focus()
+    }, [otp])
+
     return (
         <div className="auth-layout">
             <div className="auth-left">
                 <div className="auth-form-container">
                     <h1>Creating your account</h1>
 
-                    <button className="auth-social-btn">
+                    <button className="auth-social-btn" onClick={handleGoogleSignUp}>
                         <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" />
                         Continue with Google
                     </button>
@@ -46,6 +137,8 @@ export default function SignUp() {
                     <div className="auth-divider">
                         <span>or</span>
                     </div>
+
+                    {error && <p className="auth-verify-text" style={{ color: '#e74c3c' }}>{error}</p>}
 
                     {step === 1 ? (
                         <form className="auth-form" onSubmit={handleInitialSubmit}>
@@ -66,6 +159,8 @@ export default function SignUp() {
                                 <input
                                     type="password"
                                     id="password"
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
                                     required
                                 />
                             </div>
@@ -75,12 +170,14 @@ export default function SignUp() {
                                 <input
                                     type="password"
                                     id="confirmPassword"
+                                    value={confirmPassword}
+                                    onChange={(e) => setConfirmPassword(e.target.value)}
                                     required
                                 />
                             </div>
 
-                            <button type="submit" className="auth-submit-btn">
-                                Create my account
+                            <button type="submit" className="auth-submit-btn" disabled={loading}>
+                                {loading ? 'Sending code...' : 'Create my account'}
                             </button>
 
                             <p className="auth-switch">
@@ -106,22 +203,27 @@ export default function SignUp() {
                                         value={digit}
                                         onChange={(e) => handleOtpChange(index, e.target.value)}
                                         onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                                        onPaste={index === 0 ? handleOtpPaste : undefined}
                                         ref={(el) => inputRefs.current[index] = el}
                                         className="auth-otp-input"
                                     />
                                 ))}
                             </div>
 
-                            <button className="auth-resend-btn" disabled>
-                                Return a code (60s)
+                            <button
+                                className="auth-resend-btn"
+                                disabled={resendTimer > 0}
+                                onClick={handleResend}
+                            >
+                                {resendTimer > 0 ? `Return a code (${resendTimer}s)` : 'Resend code'}
                             </button>
 
                             <div className="auth-actions-row">
-                                <button type="button" className="auth-back-btn" onClick={() => setStep(1)}>
+                                <button type="button" className="auth-back-btn" onClick={() => { setStep(1); setError(''); setOtp(['', '', '', '', '', '']); }}>
                                     Back
                                 </button>
-                                <button type="button" className="auth-submit-btn inline-submit" onClick={() => alert("Verification code submitted (Backend pending)")}>
-                                    Create my account
+                                <button type="button" className="auth-submit-btn inline-submit" onClick={handleVerifyAndCreate} disabled={loading}>
+                                    {loading ? 'Creating...' : 'Create my account'}
                                 </button>
                             </div>
 

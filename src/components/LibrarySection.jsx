@@ -250,7 +250,7 @@ export default function LibrarySection({ uploadedFiles, setUploadedFiles }) {
                         <span className="action-btn-title">Ask Me</span>
                         <span className="action-btn-desc">Test your knowledge with AI-generated questions from your notes</span>
                     </Link>
-                    <button className="library-action-btn answer-btn">
+                    <Link to="/answerme" className="library-action-btn answer-btn">
                         <div className="action-btn-icon">
                             <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
                                 <path d="M21 11.5C21 16.75 16.97 21 12 21C10.36 21 8.82 20.54 7.5 19.74L3 21L4.39 16.88C3.52 15.5 3 13.84 3 12C3 6.75 7.03 3 12 3C16.97 3 21 6.75 21 11.5Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
@@ -261,7 +261,7 @@ export default function LibrarySection({ uploadedFiles, setUploadedFiles }) {
                         </div>
                         <span className="action-btn-title">Answer Me</span>
                         <span className="action-btn-desc">Get instant AI answers from your uploaded study material</span>
-                    </button>
+                    </Link>
                 </div>
             </div>
         </section>

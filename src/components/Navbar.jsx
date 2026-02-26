@@ -1,8 +1,11 @@
 import { useState, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../utils/AuthContext.jsx'
 
 export default function Navbar({ onNavClick, onMenuToggle }) {
     const [menuOpen, setMenuOpen] = useState(false)
+    const { user, logout } = useAuth()
+    const navigate = useNavigate()
 
     const handleHamburgerClick = useCallback(() => {
         setMenuOpen(prev => {
@@ -29,6 +32,14 @@ export default function Navbar({ onNavClick, onMenuToggle }) {
         onNavClick(href)
     }
 
+    const handleLogout = async () => {
+        await logout()
+        navigate('/')
+    }
+
+    // Get display name: use displayName, email prefix, or email
+    const displayName = user?.displayName || user?.email?.split('@')[0] || user?.email
+
     return (
         <nav className="navbar" id="navbar">
             <div className="nav-inner">
@@ -48,7 +59,14 @@ export default function Navbar({ onNavClick, onMenuToggle }) {
                     <a href="#lessons" onClick={(e) => handleLinkClick(e, '#lessons')}>Lessons</a>
                     <a href="#faq" onClick={(e) => handleLinkClick(e, '#faq')}>FAQ</a>
                 </div>
-                <Link to="/signin" className="nav-cta desktop-cta">Try Now</Link>
+                {user ? (
+                    <div className="nav-user-area">
+                        <span className="nav-user-email">{displayName}</span>
+                        <button className="nav-cta desktop-cta nav-logout-btn" onClick={handleLogout}>Logout</button>
+                    </div>
+                ) : (
+                    <Link to="/signin" className="nav-cta desktop-cta">Try Now</Link>
+                )}
                 <button className={`hamburger ${menuOpen ? 'active' : ''}`} onClick={handleHamburgerClick} aria-label="Toggle mobile menu">
                     <span className="hamburger-line"></span>
                     <span className="hamburger-line"></span>

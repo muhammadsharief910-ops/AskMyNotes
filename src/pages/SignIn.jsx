@@ -1,13 +1,56 @@
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { loginWithEmail, loginWithGoogle } from '../services/authService.js'
 
 export default function SignIn() {
+    const navigate = useNavigate()
+    const [email, setEmail] = useState('')
+    const [password, setPassword] = useState('')
+    const [loading, setLoading] = useState(false)
+    const [error, setError] = useState('')
+
+    const handleSubmit = async (e) => {
+        e.preventDefault()
+        setError('')
+        setLoading(true)
+
+        try {
+            await loginWithEmail(email, password)
+            navigate('/askme')
+        } catch (err) {
+            // Map Firebase error codes to friendly messages
+            const code = err?.code || ''
+            if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+                setError('Invalid email or password.')
+            } else if (code === 'auth/too-many-requests') {
+                setError('Too many attempts. Please try again later.')
+            } else {
+                setError(err.message || 'Login failed. Please try again.')
+            }
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    const handleGoogleLogin = async () => {
+        setError('')
+        try {
+            await loginWithGoogle()
+            navigate('/askme')
+        } catch (err) {
+            if (err.code !== 'auth/popup-closed-by-user') {
+                setError(err.message || 'Google sign-in failed.')
+            }
+        }
+    }
+
     return (
         <div className="auth-layout">
             <div className="auth-left">
                 <div className="auth-form-container">
                     <h1>Log in</h1>
 
-                    <button className="auth-social-btn">
+                    <button className="auth-social-btn" onClick={handleGoogleLogin}>
                         <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" />
                         Continue with Google
                     </button>
@@ -16,13 +59,17 @@ export default function SignIn() {
                         <span>or</span>
                     </div>
 
-                    <form className="auth-form" onSubmit={(e) => e.preventDefault()}>
+                    {error && <p className="auth-verify-text" style={{ color: '#e74c3c' }}>{error}</p>}
+
+                    <form className="auth-form" onSubmit={handleSubmit}>
                         <div className="form-group">
                             <label htmlFor="email">Email</label>
                             <input
                                 type="email"
                                 id="email"
                                 placeholder="john@doe.com"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
                                 required
                             />
                         </div>
@@ -35,12 +82,14 @@ export default function SignIn() {
                             <input
                                 type="password"
                                 id="password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
                                 required
                             />
                         </div>
 
-                        <button type="submit" className="auth-submit-btn">
-                            Log in
+                        <button type="submit" className="auth-submit-btn" disabled={loading}>
+                            {loading ? 'Logging in...' : 'Log in'}
                         </button>
                     </form>
 

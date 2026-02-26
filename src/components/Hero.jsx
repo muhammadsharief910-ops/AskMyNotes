@@ -90,10 +90,11 @@ export default function Hero() {
                 <div className="cloud cloud-5"></div>
             </div>
             <div className="hero-content">
-                <span className="hero-subtitle">PICTURE THIS</span>
+                <span className="hero-subtitle">YOUR STUDY COMPANION</span>
                 <h1 className="hero-title">
-                    <SplitText text={"Like Duolingo,\nbut for\ncritical thinking"} innerRef={heroTitleRef} />
+                    <SplitText text={"Ask My\nNotes"} innerRef={heroTitleRef} />
                 </h1>
+                <p className="hero-desc">Upload your notes. Get instant answers, flashcards, and AI‑powered questions — all from your own study material.</p>
             </div>
         </section>
     )

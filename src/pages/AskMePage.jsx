@@ -1,5 +1,4 @@
 import AskMeSection from '../components/AskMeSection.jsx'
-import Footer from '../components/Footer.jsx'
 import { useFiles } from '../utils/FileContext.jsx'
 import { Link } from 'react-router-dom'
 
@@ -19,7 +18,6 @@ export default function AskMePage() {
                 <div style={{ width: '140px' }}></div>
             </nav>
             <AskMeSection uploadedFiles={uploadedFiles} />
-            <Footer />
         </div>
     )
 }
