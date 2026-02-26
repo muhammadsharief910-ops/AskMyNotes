@@ -1,0 +1,60 @@
+import { useState, useCallback } from 'react'
+import { Link } from 'react-router-dom'
+
+export default function Navbar({ onNavClick, onMenuToggle }) {
+    const [menuOpen, setMenuOpen] = useState(false)
+
+    const handleHamburgerClick = useCallback(() => {
+        setMenuOpen(prev => {
+            const next = !prev
+            onMenuToggle(next)
+            // Sync the mobile menu element
+            const mobileMenu = document.getElementById('mobileMenu')
+            if (mobileMenu) {
+                if (next) mobileMenu.classList.add('active')
+                else mobileMenu.classList.remove('active')
+            }
+            return next
+        })
+    }, [onMenuToggle])
+
+    const handleLinkClick = (e, href) => {
+        e.preventDefault()
+        if (menuOpen) {
+            setMenuOpen(false)
+            onMenuToggle(false)
+            const mobileMenu = document.getElementById('mobileMenu')
+            if (mobileMenu) mobileMenu.classList.remove('active')
+        }
+        onNavClick(href)
+    }
+
+    return (
+        <nav className="navbar" id="navbar">
+            <div className="nav-inner">
+                <a href="#" className="nav-logo" onClick={(e) => { e.preventDefault(); onNavClick('#hero') }}>
+                    <svg className="logo-icon" width="36" height="36" viewBox="0 0 36 36" fill="none">
+                        <rect width="36" height="36" rx="8" fill="#C75050" />
+                        <rect x="8" y="8" width="8" height="8" rx="2" fill="#fff" />
+                        <rect x="20" y="8" width="8" height="8" rx="2" fill="#fff" />
+                        <rect x="14" y="14" width="8" height="8" rx="2" fill="#fff" />
+                        <rect x="8" y="20" width="8" height="8" rx="2" fill="#fff" />
+                        <rect x="20" y="20" width="8" height="8" rx="2" fill="#fff" />
+                    </svg>
+                    <span className="logo-text">REASONAL</span>
+                </a>
+                <div className="nav-links">
+                    <a href="#about" onClick={(e) => handleLinkClick(e, '#about')}>About</a>
+                    <a href="#lessons" onClick={(e) => handleLinkClick(e, '#lessons')}>Lessons</a>
+                    <a href="#faq" onClick={(e) => handleLinkClick(e, '#faq')}>FAQ</a>
+                </div>
+                <Link to="/signin" className="nav-cta desktop-cta">Try Now</Link>
+                <button className={`hamburger ${menuOpen ? 'active' : ''}`} onClick={handleHamburgerClick} aria-label="Toggle mobile menu">
+                    <span className="hamburger-line"></span>
+                    <span className="hamburger-line"></span>
+                    <span className="hamburger-line"></span>
+                </button>
+            </div>
+        </nav>
+    )
+}
