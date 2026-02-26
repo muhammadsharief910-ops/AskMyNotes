@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import * as pdfjsLib from 'pdfjs-dist'
 
 // Configure the worker
@@ -35,10 +36,11 @@ function isPdfFile(file) {
     return file.type === 'application/pdf'
 }
 
-export default function LibrarySection() {
+export { generatePdfThumbnail, generateImageThumbnail, isImageFile, isPdfFile }
+
+export default function LibrarySection({ uploadedFiles, setUploadedFiles }) {
     const [filter, setFilter] = useState('all')
     const [searchQuery, setSearchQuery] = useState('')
-    const [uploadedFiles, setUploadedFiles] = useState([])
     const fileInputRef = useRef(null)
 
     const processFiles = useCallback(async (files) => {
@@ -238,7 +240,7 @@ export default function LibrarySection() {
 
                 {/* RIGHT COLUMN: Ask Me & Answer Me */}
                 <div className="library-right">
-                    <button className="library-action-btn ask-btn">
+                    <Link to="/askme" className="library-action-btn ask-btn">
                         <div className="action-btn-icon">
                             <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
                                 <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="1.5" />
@@ -247,7 +249,7 @@ export default function LibrarySection() {
                         </div>
                         <span className="action-btn-title">Ask Me</span>
                         <span className="action-btn-desc">Test your knowledge with AI-generated questions from your notes</span>
-                    </button>
+                    </Link>
                     <button className="library-action-btn answer-btn">
                         <div className="action-btn-icon">
                             <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
