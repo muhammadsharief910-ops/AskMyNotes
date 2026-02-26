@@ -11,14 +11,6 @@ import MobileMenu from '../components/MobileMenu.jsx'
 import Hero from '../components/Hero.jsx'
 import LibrarySection from '../components/LibrarySection.jsx'
 import { useFiles } from '../utils/FileContext.jsx'
-import FeaturesSection from '../components/FeaturesSection.jsx'
-import LessonsSection from '../components/LessonsSection.jsx'
-import HumansSection from '../components/HumansSection.jsx'
-import TopicsSection from '../components/TopicsSection.jsx'
-import DownloadSection from '../components/DownloadSection.jsx'
-import MisinfoSection from '../components/MisinfoSection.jsx'
-import TestimonialsSection from '../components/TestimonialsSection.jsx'
-import FAQSection from '../components/FAQSection.jsx'
 import Footer from '../components/Footer.jsx'
 
 gsap.registerPlugin(ScrollTrigger, ScrollToPlugin)
@@ -91,14 +83,6 @@ export default function LandingPage() {
             <main id="main-content">
                 <Hero />
                 <LibrarySection uploadedFiles={uploadedFiles} setUploadedFiles={setUploadedFiles} />
-                <FeaturesSection />
-                <LessonsSection />
-                <HumansSection />
-                <TopicsSection />
-                <DownloadSection />
-                <MisinfoSection />
-                <TestimonialsSection />
-                <FAQSection />
             </main>
             <Footer onNavClick={handleNavClick} />
         </>
