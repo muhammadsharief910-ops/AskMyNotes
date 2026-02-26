@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 
 export default function AnswerMePage() {
     return (
-        <div className="answerme-page">
+        <div className="answerme-page" style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
             <nav className="askme-page-nav answerme-nav">
                 <Link to="/" className="askme-back-link">
                     <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
@@ -11,7 +11,6 @@ export default function AnswerMePage() {
                     </svg>
                     Back to Library
                 </Link>
-                <span className="askme-page-title">Answer Me</span>
                 <div style={{ width: '140px' }}></div>
             </nav>
             <AnswerMeSection />

@@ -44,15 +44,8 @@ export default function Navbar({ onNavClick, onMenuToggle }) {
         <nav className="navbar" id="navbar">
             <div className="nav-inner">
                 <a href="#" className="nav-logo" onClick={(e) => { e.preventDefault(); onNavClick('#hero') }}>
-                    <svg className="logo-icon" width="36" height="36" viewBox="0 0 36 36" fill="none">
-                        <rect width="36" height="36" rx="8" fill="#C75050" />
-                        <rect x="8" y="8" width="8" height="8" rx="2" fill="#fff" />
-                        <rect x="20" y="8" width="8" height="8" rx="2" fill="#fff" />
-                        <rect x="14" y="14" width="8" height="8" rx="2" fill="#fff" />
-                        <rect x="8" y="20" width="8" height="8" rx="2" fill="#fff" />
-                        <rect x="20" y="20" width="8" height="8" rx="2" fill="#fff" />
-                    </svg>
-                    <span className="logo-text">REASONAL</span>
+                    <img className="logo-icon" src="/logo.png" alt="AskMyNotes" style={{ width: 36, height: 36, borderRadius: 8 }} />
+                    <span className="logo-text">AskMyNotes <span style={{ opacity: 0.5, fontWeight: 400 }}>/HashCoders</span></span>
                 </a>
                 <div className="nav-links">
                     <a href="#about" onClick={(e) => handleLinkClick(e, '#about')}>About</a>

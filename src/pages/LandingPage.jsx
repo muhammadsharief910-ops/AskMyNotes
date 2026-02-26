@@ -10,7 +10,6 @@ import Navbar from '../components/Navbar.jsx'
 import MobileMenu from '../components/MobileMenu.jsx'
 import Hero from '../components/Hero.jsx'
 import LibrarySection from '../components/LibrarySection.jsx'
-import { useFiles } from '../utils/FileContext.jsx'
 import Footer from '../components/Footer.jsx'
 
 gsap.registerPlugin(ScrollTrigger, ScrollToPlugin)
@@ -18,7 +17,6 @@ gsap.registerPlugin(ScrollTrigger, ScrollToPlugin)
 export default function LandingPage() {
     const lenisRef = useRef(null)
     const mobileMenuOpenRef = useRef(false)
-    const { uploadedFiles, setUploadedFiles } = useFiles()
 
     useEffect(() => {
         // Initialize Lenis smooth scrolling
@@ -82,7 +80,7 @@ export default function LandingPage() {
             <MobileMenu onNavClick={handleNavClick} onMenuToggle={handleMobileMenuToggle} />
             <main id="main-content">
                 <Hero />
-                <LibrarySection uploadedFiles={uploadedFiles} setUploadedFiles={setUploadedFiles} />
+                <LibrarySection />
             </main>
             <Footer onNavClick={handleNavClick} />
         </>

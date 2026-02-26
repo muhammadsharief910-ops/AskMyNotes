@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { loginWithEmail, loginWithGoogle } from '../services/authService.js'
+import { loginWithEmail, loginWithGoogle, resetPassword } from '../services/authService.js'
 
 export default function SignIn() {
     const navigate = useNavigate()
@@ -8,6 +8,7 @@ export default function SignIn() {
     const [password, setPassword] = useState('')
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
+    const [resetSent, setResetSent] = useState(false)
 
     const handleSubmit = async (e) => {
         e.preventDefault()
@@ -16,17 +17,9 @@ export default function SignIn() {
 
         try {
             await loginWithEmail(email, password)
-            navigate('/askme')
+            navigate('/')
         } catch (err) {
-            // Map Firebase error codes to friendly messages
-            const code = err?.code || ''
-            if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
-                setError('Invalid email or password.')
-            } else if (code === 'auth/too-many-requests') {
-                setError('Too many attempts. Please try again later.')
-            } else {
-                setError(err.message || 'Login failed. Please try again.')
-            }
+            setError(err.message || 'Login failed. Please try again.')
         } finally {
             setLoading(false)
         }
@@ -36,11 +29,22 @@ export default function SignIn() {
         setError('')
         try {
             await loginWithGoogle()
-            navigate('/askme')
+            // OAuth redirects, so no navigate needed
         } catch (err) {
-            if (err.code !== 'auth/popup-closed-by-user') {
-                setError(err.message || 'Google sign-in failed.')
-            }
+            setError(err.message || 'Google sign-in failed.')
+        }
+    }
+
+    const handleForgotPassword = async () => {
+        if (!email) {
+            setError('Enter your email first, then click "Forgot your password?"')
+            return
+        }
+        try {
+            await resetPassword(email)
+            setResetSent(true)
+        } catch (err) {
+            setError(err.message)
         }
     }
 
@@ -60,6 +64,7 @@ export default function SignIn() {
                     </div>
 
                     {error && <p className="auth-verify-text" style={{ color: '#e74c3c' }}>{error}</p>}
+                    {resetSent && <p className="auth-verify-text" style={{ color: '#27ae60' }}>Password reset link sent! Check your email.</p>}
 
                     <form className="auth-form" onSubmit={handleSubmit}>
                         <div className="form-group">
@@ -77,7 +82,9 @@ export default function SignIn() {
                         <div className="form-group">
                             <div className="label-with-link">
                                 <label htmlFor="password">Password</label>
-                                <a href="#" className="forgot-link">Forgot your password?</a>
+                                <a href="#" className="forgot-link" onClick={(e) => { e.preventDefault(); handleForgotPassword() }}>
+                                    Forgot your password?
+                                </a>
                             </div>
                             <input
                                 type="password"
@@ -102,13 +109,8 @@ export default function SignIn() {
             <div className="auth-right">
                 <div className="auth-brand">
                     <Link to="/">
-                        <svg className="auth-logo-icon" width="80" height="80" viewBox="0 0 36 36" fill="none">
-                            <rect width="36" height="36" rx="8" fill="#C75050" />
-                            <rect x="8" y="8" width="8" height="8" rx="2" fill="#fff" />
-                            <rect x="20" y="8" width="8" height="8" rx="2" fill="#fff" />
-                            <rect x="14" y="14" width="8" height="8" rx="2" fill="#fff" />
-                            <rect x="8" y="20" width="8" height="8" rx="2" fill="#fff" />
-                            <rect x="20" y="20" width="8" height="8" rx="2" fill="#fff" />
+                        <svg className="auth-logo-icon" width="80" height="80" viewBox="0 0 80 80" fill="none">
+                            <image href="/logo.png" width="80" height="80" />
                         </svg>
                     </Link>
                 </div>

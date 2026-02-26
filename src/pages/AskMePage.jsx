@@ -1,12 +1,9 @@
 import AskMeSection from '../components/AskMeSection.jsx'
-import { useFiles } from '../utils/FileContext.jsx'
 import { Link } from 'react-router-dom'
 
 export default function AskMePage() {
-    const { uploadedFiles } = useFiles()
-
     return (
-        <div className="askme-page">
+        <div className="askme-page" style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
             <nav className="askme-page-nav">
                 <Link to="/" className="askme-back-link">
                     <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
@@ -14,10 +11,9 @@ export default function AskMePage() {
                     </svg>
                     Back to Library
                 </Link>
-                <span className="askme-page-title">Ask Me</span>
                 <div style={{ width: '140px' }}></div>
             </nav>
-            <AskMeSection uploadedFiles={uploadedFiles} />
+            <AskMeSection />
         </div>
     )
 }

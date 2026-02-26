@@ -1,9 +1,14 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import * as pdfjsLib from 'pdfjs-dist'
+import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import NotebookSidebar from './NotebookSidebar.jsx'
+import { useAuth } from '../utils/AuthContext.jsx'
+import { useNotebooks } from '../utils/NotebookContext.jsx'
+import { useFiles } from '../utils/FileContext.jsx'
 
-// Configure the worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`
+// Configure the worker using local import (cdnjs doesn't have v5.x)
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl
 
 // Generate a thumbnail from a PDF file (renders first page to canvas)
 async function generatePdfThumbnail(file) {
@@ -36,53 +41,85 @@ function isPdfFile(file) {
     return file.type === 'application/pdf'
 }
 
+// Extract all text from a PDF file
+async function extractPdfText(file) {
+    try {
+        const arrayBuffer = await file.arrayBuffer()
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
+        const textParts = []
+        for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i)
+            const content = await page.getTextContent()
+            const pageText = content.items.map(item => item.str).join(' ')
+            if (pageText.trim()) textParts.push(pageText)
+        }
+        return textParts.join('\n\n')
+    } catch {
+        return ''
+    }
+}
+
 export { generatePdfThumbnail, generateImageThumbnail, isImageFile, isPdfFile }
 
-export default function LibrarySection({ uploadedFiles, setUploadedFiles }) {
+export default function LibrarySection() {
     const [filter, setFilter] = useState('all')
     const [searchQuery, setSearchQuery] = useState('')
+    const [showSubjectPrompt, setShowSubjectPrompt] = useState(false)
+    const [uploading, setUploading] = useState(false)
     const fileInputRef = useRef(null)
+    const { user } = useAuth()
+    const { activeNotebook } = useNotebooks()
+    const { uploadedFiles, uploadFile, deleteFile, loadingFiles } = useFiles()
+    const navigate = useNavigate()
+
+    // Gate interactive actions behind auth
+    const requireAuth = (callback) => {
+        if (!user) {
+            navigate('/signin')
+            return
+        }
+        callback()
+    }
+
+    // Gate upload behind subject selection
+    const requireSubject = (callback) => {
+        if (!activeNotebook) {
+            setShowSubjectPrompt(true)
+            setTimeout(() => setShowSubjectPrompt(false), 3000)
+            return
+        }
+        callback()
+    }
+
+    // Combined gate: auth first, then subject
+    const requireAuthAndSubject = (callback) => {
+        requireAuth(() => requireSubject(callback))
+    }
 
     const processFiles = useCallback(async (files) => {
         const validFiles = files.filter(f => isPdfFile(f) || isImageFile(f))
-        if (validFiles.length === 0) return
+        if (validFiles.length === 0 || !activeNotebook) return
 
-        const newEntries = await Promise.all(validFiles.map(async (f) => {
-            let thumbnail = null
-            const fileType = isPdfFile(f) ? 'pdf' : 'image'
+        setUploading(true)
+        try {
+            for (const f of validFiles) {
+                let text = ''
+                const fileType = isPdfFile(f) ? 'pdf' : 'image'
 
-            if (fileType === 'pdf') {
-                thumbnail = await generatePdfThumbnail(f)
-            } else {
-                thumbnail = generateImageThumbnail(f)
+                if (fileType === 'pdf') {
+                    text = await extractPdfText(f)
+                    console.log('[UPLOAD] Extracted text length:', text.length, 'preview:', text.substring(0, 100))
+                }
+
+                const result = await uploadFile(f, fileType, text, activeNotebook.id)
+                console.log('[UPLOAD] Upload result:', result ? { id: result.id, textLen: result.text?.length } : 'null')
             }
-
-            return {
-                id: Date.now() + Math.random(),
-                name: f.name,
-                size: f.size < 1024 * 1024
-                    ? (f.size / 1024).toFixed(1) + ' KB'
-                    : (f.size / (1024 * 1024)).toFixed(1) + ' MB',
-                date: new Date().toLocaleDateString(),
-                file: f,
-                fileType,
-                thumbnail,
-                objectUrl: URL.createObjectURL(f)
-            }
-        }))
-
-        setUploadedFiles(prev => [...prev, ...newEntries])
-    }, [])
-
-    // Cleanup object URLs on unmount
-    useEffect(() => {
-        return () => {
-            uploadedFiles.forEach(entry => {
-                if (entry.objectUrl) URL.revokeObjectURL(entry.objectUrl)
-                if (entry.fileType === 'image' && entry.thumbnail) URL.revokeObjectURL(entry.thumbnail)
-            })
+        } catch (err) {
+            console.error('Upload failed:', err)
+        } finally {
+            setUploading(false)
         }
-    }, [])
+    }, [activeNotebook, uploadFile])
 
     const handleFileUpload = (e) => {
         processFiles(Array.from(e.target.files))
@@ -90,7 +127,6 @@ export default function LibrarySection({ uploadedFiles, setUploadedFiles }) {
     }
 
     const handleDrop = (e) => {
-        e.preventDefault()
         e.stopPropagation()
         processFiles(Array.from(e.dataTransfer.files))
     }
@@ -106,6 +142,16 @@ export default function LibrarySection({ uploadedFiles, setUploadedFiles }) {
         }
     }
 
+    const handleDeleteFile = async (e, entry) => {
+        e.stopPropagation() // prevent opening the file
+        if (!window.confirm(`Delete "${entry.name}"? This cannot be undone.`)) return
+        try {
+            await deleteFile(entry.id, entry.storagePath)
+        } catch (err) {
+            console.error('Delete failed:', err)
+        }
+    }
+
     const filteredFiles = uploadedFiles.filter(entry => {
         if (searchQuery) {
             return entry.name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -116,14 +162,16 @@ export default function LibrarySection({ uploadedFiles, setUploadedFiles }) {
         return 0
     })
 
-    // Show at most 5 slots
-    const displaySlots = Array.from({ length: 5 }, (_, i) => filteredFiles[i] || null)
+
 
     return (
         <section className="library-section" id="library">
             <h2 className="section-label">MY LIBRARY</h2>
 
             <div className="library-grid">
+                {/* NOTEBOOKS PANEL */}
+                <NotebookSidebar />
+
                 {/* LEFT COLUMN: Filters + file slots */}
                 <div className="library-left">
                     {/* Top row: filter buttons + search */}
@@ -167,59 +215,61 @@ export default function LibrarySection({ uploadedFiles, setUploadedFiles }) {
                         </div>
                     </div>
 
-                    {/* File slots row */}
-                    <div className="library-pdf-row">
-                        {displaySlots.map((entry, i) => (
-                            <div
-                                key={entry ? entry.id : `empty-${i}`}
-                                className={`library-pdf-slot ${entry ? 'has-pdf' : ''}`}
-                                onClick={() => handleFileClick(entry)}
-                            >
-                                {entry ? (
-                                    <>
+                    {/* File list */}
+                    {filteredFiles.length > 0 ? (
+                        <div className="library-file-list">
+                            {filteredFiles.map(entry => (
+                                <div
+                                    key={entry.id}
+                                    className="library-file-row"
+                                    onClick={() => handleFileClick(entry)}
+                                >
+                                    <div className="library-file-icon">
                                         {entry.thumbnail ? (
-                                            <div className="pdf-thumbnail-wrap">
-                                                <img
-                                                    src={entry.thumbnail}
-                                                    alt={entry.name}
-                                                    className="pdf-thumbnail"
-                                                />
-                                            </div>
+                                            <img src={entry.thumbnail} alt="" className="library-file-thumb" />
                                         ) : (
-                                            <div className="pdf-icon-wrap">
-                                                <svg width="28" height="32" viewBox="0 0 28 32" fill="none">
-                                                    <path d="M2 4C2 2.89543 2.89543 2 4 2H18L26 10V28C26 29.1046 25.1046 30 24 30H4C2.89543 30 2 29.1046 2 28V4Z" fill="#C75050" opacity="0.15" stroke="#C75050" strokeWidth="1.5" />
-                                                    <path d="M18 2V10H26" stroke="#C75050" strokeWidth="1.5" />
-                                                    <text x="14" y="23" textAnchor="middle" fill="#C75050" fontSize="7" fontWeight="700">PDF</text>
-                                                </svg>
-                                            </div>
+                                            <svg width="22" height="26" viewBox="0 0 28 32" fill="none">
+                                                <path d="M2 4C2 2.89543 2.89543 2 4 2H18L26 10V28C26 29.1046 25.1046 30 24 30H4C2.89543 30 2 29.1046 2 28V4Z" fill="#C75050" opacity="0.15" stroke="#C75050" strokeWidth="1.5" />
+                                                <path d="M18 2V10H26" stroke="#C75050" strokeWidth="1.5" />
+                                                <text x="14" y="23" textAnchor="middle" fill="#C75050" fontSize="7" fontWeight="700">PDF</text>
+                                            </svg>
                                         )}
-                                        <span className="pdf-name">{entry.name.length > 18 ? entry.name.slice(0, 15) + '...' : entry.name}</span>
-                                        <span className="pdf-meta">{entry.size}</span>
-                                    </>
-                                ) : (
-                                    <div className="pdf-empty-state">
-                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" opacity="0.3">
-                                            <rect x="3" y="3" width="18" height="18" rx="3" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 2" />
-                                        </svg>
                                     </div>
-                                )}
-                            </div>
-                        ))}
-                    </div>
-
-                    {uploadedFiles.length === 0 && (
-                        <p className="library-empty-msg">Your uploaded notes will show here</p>
+                                    <div className="library-file-info">
+                                        <span className="library-file-name">{entry.name}</span>
+                                        <span className="library-file-size">{entry.size}</span>
+                                    </div>
+                                    <button
+                                        className="library-file-delete"
+                                        onClick={(e) => handleDeleteFile(e, entry)}
+                                        title="Delete file"
+                                    >
+                                        🗑️
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="library-empty-msg">
+                            {uploadedFiles.length === 0
+                                ? 'Your uploaded notes will show here'
+                                : 'No files match your search'}
+                        </p>
                     )}
                 </div>
 
                 {/* CENTER: Upload area */}
                 <div
-                    className="library-upload"
-                    onClick={() => fileInputRef.current?.click()}
-                    onDrop={handleDrop}
+                    className={`library-upload ${showSubjectPrompt ? 'shake' : ''}`}
+                    onClick={() => requireAuthAndSubject(() => fileInputRef.current?.click())}
+                    onDrop={(e) => { e.preventDefault(); requireAuthAndSubject(() => handleDrop(e)) }}
                     onDragOver={handleDragOver}
                 >
+                    {showSubjectPrompt && (
+                        <div className="subject-prompt-toast">
+                            📂 Please select or create a subject first
+                        </div>
+                    )}
                     <input
                         ref={fileInputRef}
                         type="file"
@@ -229,18 +279,22 @@ export default function LibrarySection({ uploadedFiles, setUploadedFiles }) {
                         style={{ display: 'none' }}
                     />
                     <div className="upload-circle">
-                        <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
-                            <line x1="20" y1="8" x2="20" y2="32" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-                            <line x1="8" y1="20" x2="32" y2="20" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-                        </svg>
+                        {uploading ? (
+                            <div className="upload-spinner"></div>
+                        ) : (
+                            <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+                                <line x1="20" y1="8" x2="20" y2="32" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                                <line x1="8" y1="20" x2="32" y2="20" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                            </svg>
+                        )}
                     </div>
-                    <span className="upload-label">Upload your files</span>
+                    <span className="upload-label">{uploading ? 'Uploading...' : 'Upload your files'}</span>
                     <span className="upload-sublabel">PDFs & images · Click or drag & drop</span>
                 </div>
 
                 {/* RIGHT COLUMN: Ask Me & Answer Me */}
                 <div className="library-right">
-                    <Link to="/askme" className="library-action-btn ask-btn">
+                    <Link to={user ? '/askme' : '/signin'} className="library-action-btn ask-btn">
                         <div className="action-btn-icon">
                             <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
                                 <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="1.5" />
@@ -250,7 +304,7 @@ export default function LibrarySection({ uploadedFiles, setUploadedFiles }) {
                         <span className="action-btn-title">Ask Me</span>
                         <span className="action-btn-desc">Test your knowledge with AI-generated questions from your notes</span>
                     </Link>
-                    <Link to="/answerme" className="library-action-btn answer-btn">
+                    <Link to={user ? '/answerme' : '/signin'} className="library-action-btn answer-btn">
                         <div className="action-btn-icon">
                             <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
                                 <path d="M21 11.5C21 16.75 16.97 21 12 21C10.36 21 8.82 20.54 7.5 19.74L3 21L4.39 16.88C3.52 15.5 3 13.84 3 12C3 6.75 7.03 3 12 3C16.97 3 21 6.75 21 11.5Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />

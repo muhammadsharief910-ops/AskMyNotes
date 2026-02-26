@@ -1,139 +1,521 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { useFiles } from '../utils/FileContext.jsx'
+import { useAuth } from '../utils/AuthContext.jsx'
+import { supabase } from '../config/supabase.js'
+import MindMapCanvas from './MindMapCanvas.jsx'
+import '../chat.css'
+import * as pdfjsLib from 'pdfjs-dist'
+import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl
 
 export default function AnswerMeSection() {
+    const { uploadedFiles } = useFiles()
+    const { user } = useAuth()
+    const chatEndRef = useRef(null)
+    const inputRef = useRef(null)
+
+    // File selection
+    const [selectedFiles, setSelectedFiles] = useState([])
+
+    // Chat state
     const [query, setQuery] = useState('')
     const [style, setStyle] = useState('summarize')
-    const [history, setHistory] = useState([])
+    const [messages, setMessages] = useState([])
+    const [loading, setLoading] = useState(false)
+    const [error, setError] = useState('')
+
+
+
+    // Sidebar collapsed
+    const [sidebarOpen, setSidebarOpen] = useState(true)
+
+    // Mind map state
+    const [mindmapData, setMindmapData] = useState(null)
+    const [mindmapOpen, setMindmapOpen] = useState(false)
+    const [mindmapWidth, setMindmapWidth] = useState(420)
+    const resizing = useRef(false)
+
+    // Load chat history
+    useEffect(() => {
+        if (!user) return
+        const loadHistory = async () => {
+            const { data, error: fetchErr } = await supabase
+                .from('chat_history')
+                .select('*')
+                .eq('user_id', user.id)
+                .order('created_at', { ascending: true })
+                .limit(50)
+            if (!fetchErr && data) {
+                const msgs = []
+                data.forEach(row => {
+                    msgs.push({
+                        role: 'user',
+                        content: row.question,
+                        style: row.style,
+                        time: new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    })
+                    // Try to recover structured data from stored answer
+                    let mindmap = null
+                    let displayContent = row.answer
+                    let source_references = []
+                    let confidence_percent = null
+                    if (row.style === 'mindmap') {
+                        try {
+                            const parsed = JSON.parse(row.answer)
+                            if (parsed && parsed.mindmap) {
+                                mindmap = parsed.mindmap
+                                displayContent = parsed.text || `Mind map: "${mindmap.label}"`
+                            }
+                        } catch { /* not JSON, use as-is */ }
+                    } else {
+                        try {
+                            const parsed = JSON.parse(row.answer)
+                            if (parsed && parsed.text) {
+                                displayContent = parsed.text
+                                source_references = parsed.source_references || []
+                                confidence_percent = parsed.confidence_percent ?? null
+                            }
+                        } catch { /* plain text, use as-is */ }
+                    }
+                    msgs.push({
+                        role: 'assistant',
+                        content: displayContent,
+                        style: row.style,
+                        mindmap,
+                        source_references,
+                        confidence_percent,
+                        time: new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    })
+                })
+                setMessages(msgs)
+            }
+        }
+        loadHistory()
+    }, [user])
+
+    // Auto scroll to bottom
+    useEffect(() => {
+        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    }, [messages, loading])
+
+    const toggleFile = (entry) => {
+        setSelectedFiles(prev => {
+            const exists = prev.find(f => f.id === entry.id)
+            if (exists) return prev.filter(f => f.id !== entry.id)
+            return [...prev, entry]
+        })
+    }
+    const isSelected = (entry) => selectedFiles.some(f => f.id === entry.id)
 
     const styles = [
-        {
-            id: 'summarize',
-            label: 'Summarize',
-            desc: 'Get a quick summary',
-            icon: (
-                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-                    <rect x="4" y="3" width="20" height="22" rx="3" stroke="currentColor" strokeWidth="1.5" />
-                    <line x1="9" y1="9" x2="19" y2="9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                    <line x1="9" y1="13" x2="19" y2="13" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                    <line x1="9" y1="17" x2="15" y2="17" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                </svg>
-            )
-        },
-        {
-            id: 'explain',
-            label: 'Explain in Detail',
-            desc: 'Deep dive explanation',
-            icon: (
-                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-                    <path d="M5 4C5 2.9 5.9 2 7 2H15L23 10V24C23 25.1 22.1 26 21 26H7C5.9 26 5 25.1 5 24V4Z" stroke="currentColor" strokeWidth="1.5" />
-                    <path d="M15 2V10H23" stroke="currentColor" strokeWidth="1.5" />
-                    <line x1="9" y1="15" x2="19" y2="15" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                    <line x1="9" y1="19" x2="19" y2="19" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                    <line x1="9" y1="23" x2="15" y2="23" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                </svg>
-            )
-        },
-        {
-            id: 'flashcard',
-            label: 'Flashcard',
-            desc: 'Turn into flashcards',
-            icon: (
-                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-                    <rect x="2" y="6" width="18" height="14" rx="2.5" stroke="currentColor" strokeWidth="1.5" />
-                    <rect x="8" y="10" width="18" height="14" rx="2.5" stroke="currentColor" strokeWidth="1.5" fill="rgba(255,255,255,0.5)" />
-                    <line x1="12" y1="16" x2="22" y2="16" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                    <line x1="12" y1="20" x2="18" y2="20" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                </svg>
-            )
-        }
+        { id: 'summarize', label: 'Summarize', emoji: '📋' },
+        { id: 'explain', label: 'Explain', emoji: '📖' },
+        { id: 'mindmap', label: 'Mind Map', emoji: '🧠' },
     ]
 
-    const handleSubmit = () => {
-        if (!query.trim()) return
-        const newEntry = {
-            id: Date.now(),
-            query: query.trim(),
-            style: style,
-            time: 'Just now'
+
+
+    const extractTextFromStorage = async (storagePath) => {
+        try {
+            const { data: blob, error } = await supabase.storage
+                .from('user-files')
+                .download(storagePath)
+            if (error) return ''
+            const arrayBuffer = await blob.arrayBuffer()
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
+            const textParts = []
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i)
+                const content = await page.getTextContent()
+                const pageText = content.items.map(item => item.str).join(' ')
+                if (pageText.trim()) textParts.push(pageText)
+            }
+            return textParts.join('\n\n')
+        } catch {
+            return ''
         }
-        setHistory(prev => [newEntry, ...prev])
+    }
+
+    const handleSubmit = async () => {
+        if (!query.trim() || loading) return
+        const filesToUse = selectedFiles.length > 0 ? selectedFiles : uploadedFiles
+        const currentQuery = query.trim()
+        const currentStyle = style
+
+        const userMsg = {
+            role: 'user',
+            content: currentQuery,
+            style: currentStyle,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+        setMessages(prev => [...prev, userMsg])
         setQuery('')
+        setLoading(true)
+        setError('')
+        window.speechSynthesis.cancel()
+
+        try {
+            const textParts = []
+            for (const f of filesToUse) {
+                if (f.text) {
+                    textParts.push(f.text)
+                } else if (f.storagePath) {
+                    const extracted = await extractTextFromStorage(f.storagePath)
+                    if (extracted) {
+                        textParts.push(extracted)
+                        if (f.id) {
+                            await supabase.from('files').update({ extracted_text: extracted }).eq('id', f.id)
+                        }
+                    }
+                }
+            }
+
+            const sources = textParts.filter(Boolean).join('\n\n---\n\n')
+            if (!sources) {
+                setError('Could not extract text from selected files.')
+                setLoading(false)
+                return
+            }
+
+            const res = await fetch('/api/ask', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sources, question: currentQuery, style: currentStyle })
+            })
+            const data = await res.json()
+            if (!res.ok) throw new Error(data.error || 'Request failed')
+
+            const assistantMsg = {
+                role: 'assistant',
+                content: data.answer,
+                style: currentStyle,
+                mindmap: data.mindmap || null,
+                source_references: data.source_references || [],
+                confidence_percent: data.confidence_percent ?? null,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            }
+            setMessages(prev => [...prev, assistantMsg])
+
+            // If mindmap was returned, show the panel
+            if (data.mindmap) {
+                setMindmapData(data.mindmap)
+                setMindmapOpen(true)
+            }
+
+
+
+            if (user) {
+                // Serialize structured answer data for persistence
+                let storedAnswer
+                if (currentStyle === 'mindmap' && data.mindmap) {
+                    storedAnswer = JSON.stringify({ text: data.answer, mindmap: data.mindmap })
+                } else {
+                    storedAnswer = JSON.stringify({
+                        text: data.answer,
+                        source_references: data.source_references || [],
+                        confidence_percent: data.confidence_percent ?? null
+                    })
+                }
+                await supabase
+                    .from('chat_history')
+                    .insert({ user_id: user.id, question: currentQuery, answer: storedAnswer, style: currentStyle })
+            }
+        } catch (err) {
+            setError(err.message || 'Failed to get answer. Try again.')
+        } finally {
+            setLoading(false)
+            inputRef.current?.focus()
+        }
     }
 
     const handleKeyDown = (e) => {
-        if (e.key === 'Enter') handleSubmit()
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault()
+            handleSubmit()
+        }
     }
 
+    const clearChat = async () => {
+        setMessages([])
+        setMindmapData(null)
+        setMindmapOpen(false)
+        if (user) {
+            await supabase.from('chat_history').delete().eq('user_id', user.id)
+        }
+    }
+
+    const styleLabel = (s) => {
+        if (s === 'summarize') return '📋 Summary'
+        if (s === 'explain') return '📖 Explanation'
+        return '🧠 Mind Map'
+    }
+
+    // Show a mindmap from a message
+    const showMindmap = (mmData) => {
+        setMindmapData(mmData)
+        setMindmapOpen(true)
+    }
+
+    // Resizable right panel drag
+    const handleResizeStart = useCallback((e) => {
+        e.preventDefault()
+        resizing.current = true
+        const startX = e.clientX
+        const startW = mindmapWidth
+
+        const onMove = (me) => {
+            if (!resizing.current) return
+            const diff = startX - me.clientX
+            const newW = Math.max(280, Math.min(700, startW + diff))
+            setMindmapWidth(newW)
+        }
+
+        const onUp = () => {
+            resizing.current = false
+            document.removeEventListener('mousemove', onMove)
+            document.removeEventListener('mouseup', onUp)
+        }
+
+        document.addEventListener('mousemove', onMove)
+        document.addEventListener('mouseup', onUp)
+    }, [mindmapWidth])
+
     return (
-        <section className="answerme-section">
-            {/* Title */}
-            <h1 className="answerme-title">answer me</h1>
-
-            {/* Search Bar */}
-            <div className="answerme-search-wrap">
-                <input
-                    type="text"
-                    placeholder="ask anything from your notes..."
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    className="answerme-search"
-                />
-                <svg className="answerme-search-icon" width="20" height="20" viewBox="0 0 20 20" fill="none">
-                    <circle cx="9" cy="9" r="6" stroke="currentColor" strokeWidth="1.5" />
-                    <line x1="14" y1="14" x2="18" y2="18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                </svg>
-            </div>
-
-            {/* Style Picker */}
-            <div className="answerme-style-section">
-                <span className="answerme-style-label">CHOOSE YOUR STYLE</span>
-                <h2 className="answerme-style-heading">clarity</h2>
-                <div className="answerme-style-cards">
-                    {styles.map(s => (
-                        <div
-                            key={s.id}
-                            className={`answerme-style-card ${style === s.id ? 'active' : ''}`}
-                            onClick={() => setStyle(s.id)}
-                        >
-                            <div className="answerme-card-icon">{s.icon}</div>
-                            <span className="answerme-card-label">{s.label}</span>
-                            <span className="answerme-card-desc">{s.desc}</span>
-                        </div>
-                    ))}
+        <div className="chat-layout">
+            {/* ====== LEFT SIDEBAR: Sources ====== */}
+            <div className={`chat-sidebar ${sidebarOpen ? '' : 'collapsed'}`}>
+                <div className="chat-sidebar-header">
+                    <h3>📂 Sources</h3>
+                    <button className="chat-sidebar-toggle" onClick={() => setSidebarOpen(!sidebarOpen)}>
+                        {sidebarOpen ? '◀' : '▶'}
+                    </button>
                 </div>
+
+                {sidebarOpen && (
+                    <div className="chat-sidebar-body">
+                        <p className="chat-sidebar-hint">
+                            Select notes to chat with. If none selected, all files are used.
+                        </p>
+                        <div className="chat-source-list">
+                            {uploadedFiles.length > 0 ? (
+                                uploadedFiles.map(entry => (
+                                    <button
+                                        key={entry.id}
+                                        className={`chat-source-item ${isSelected(entry) ? 'active' : ''}`}
+                                        onClick={() => toggleFile(entry)}
+                                    >
+                                        <span className="chat-source-icon">
+                                            {entry.fileType === 'pdf' ? '📄' : '🖼️'}
+                                        </span>
+                                        <span className="chat-source-name">
+                                            {entry.name.length > 22 ? entry.name.slice(0, 20) + '...' : entry.name}
+                                        </span>
+                                        {isSelected(entry) && <span className="chat-source-check">✓</span>}
+                                    </button>
+                                ))
+                            ) : (
+                                <div className="chat-source-empty">
+                                    No files uploaded yet.<br />Go to Library to add some.
+                                </div>
+                            )}
+                        </div>
+
+                        {selectedFiles.length > 0 && (
+                            <div className="chat-selected-count">
+                                {selectedFiles.length} file{selectedFiles.length > 1 ? 's' : ''} selected
+                            </div>
+                        )}
+                    </div>
+                )}
             </div>
 
-            {/* Submit Button */}
-            <button
-                className={`answerme-submit ${!query.trim() ? 'disabled' : ''}`}
-                onClick={handleSubmit}
-                disabled={!query.trim()}
-            >
-                answer me →
-            </button>
-
-            {/* History Section */}
-            {history.length > 0 && (
-                <div className="answerme-history">
-                    <div className="answerme-history-divider"></div>
-                    <span className="answerme-history-label">YOUR RECENT QUERIES</span>
-                    <h2 className="answerme-history-heading">history</h2>
-                    <div className="answerme-history-grid">
-                        {history.map(entry => (
-                            <div key={entry.id} className="answerme-history-card">
-                                <span className="history-query">"{entry.query}"</span>
-                                <div className="history-meta">
-                                    <span className={`history-badge ${entry.style}`}>
-                                        {entry.style === 'explain' ? 'EXPLAIN' : entry.style.toUpperCase()}
-                                    </span>
-                                    <span className="history-time">{entry.time}</span>
-                                </div>
-                            </div>
-                        ))}
+            {/* ====== CENTER: Chat Area ====== */}
+            <div className="chat-main">
+                {/* Chat Header */}
+                <div className="chat-header">
+                    <button className="chat-sidebar-toggle-mobile" onClick={() => setSidebarOpen(!sidebarOpen)}>
+                        ☰
+                    </button>
+                    <h2>Answer Me</h2>
+                    <div className="chat-header-actions">
+                        {messages.length > 0 && (
+                            <button className="chat-clear-btn" onClick={clearChat}>🗑️ Clear</button>
+                        )}
                     </div>
                 </div>
+
+                {/* Chat Messages */}
+                <div className="chat-messages">
+                    {messages.length === 0 && !loading && (
+                        <div className="chat-welcome">
+                            <div className="chat-welcome-icon">💬</div>
+                            <h3>Ask anything about your notes</h3>
+                            <p>Select your source files from the sidebar, then type your question below.</p>
+                            <div className="chat-welcome-suggestions">
+                                <button onClick={() => { setQuery('Summarize the key concepts'); setStyle('summarize') }}>
+                                    📋 Summarize key concepts
+                                </button>
+                                <button onClick={() => { setQuery('Explain the main topics in detail'); setStyle('explain') }}>
+                                    📖 Explain main topics
+                                </button>
+                                <button onClick={() => { setQuery('Create a mind map of the main ideas'); setStyle('mindmap') }}>
+                                    🧠 Generate mind map
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {messages.map((msg, i) => (
+                        <div key={i} className={`chat-msg ${msg.role}`}>
+                            <div className="chat-msg-avatar">
+                                {msg.role === 'user' ? '👤' : '🤖'}
+                            </div>
+                            <div className="chat-msg-content">
+                                <div className="chat-msg-header">
+                                    <span className="chat-msg-name">
+                                        {msg.role === 'user' ? 'You' : 'AskMyNotes'}
+                                    </span>
+                                    {msg.role === 'assistant' && (
+                                        <span className="chat-msg-style-badge">{styleLabel(msg.style)}</span>
+                                    )}
+                                    <span className="chat-msg-time">{msg.time}</span>
+                                </div>
+                                <div className="chat-msg-body">
+                                    {msg.style === 'mindmap' && msg.role === 'assistant' && msg.mindmap
+                                        ? 'Mind map generated! Click "View Map" to see it.'
+                                        : msg.content
+                                    }
+                                </div>
+                                {msg.role === 'assistant' && (
+                                    <>
+                                        <div className="chat-msg-actions">
+                                            <button
+                                                className="chat-msg-action-btn"
+                                                onClick={() => navigator.clipboard.writeText(msg.content)}
+                                                title="Copy"
+                                            >
+                                                📋 Copy
+                                            </button>
+                                            {msg.mindmap && (
+                                                <button
+                                                    className="chat-msg-action-btn mindmap-view-btn"
+                                                    onClick={() => showMindmap(msg.mindmap)}
+                                                >
+                                                    🧠 View Map
+                                                </button>
+                                            )}
+                                        </div>
+                                        {msg.confidence_percent != null && (
+                                            <div className="chat-meta-row">
+                                                <div className="chat-confidence">
+                                                    <span className="chat-confidence-label">Confidence:</span>
+                                                    <div className="chat-confidence-bar">
+                                                        <div
+                                                            className={`chat-confidence-fill ${msg.confidence_percent >= 80 ? 'high' : msg.confidence_percent >= 50 ? 'medium' : 'low'}`}
+                                                            style={{ width: `${msg.confidence_percent}%` }}
+                                                        />
+                                                    </div>
+                                                    <span className="chat-confidence-pct">{msg.confidence_percent}%</span>
+                                                </div>
+                                            </div>
+                                        )}
+                                        {msg.source_references && msg.source_references.length > 0 && (
+                                            <div className="chat-sources-block">
+                                                <div className="chat-sources-label">📌 Sources</div>
+                                                {msg.source_references.map((ref, ri) => (
+                                                    <div key={ri} className="chat-source-ref">
+                                                        <span className="chat-source-ref-section">{ref.section}</span>
+                                                        <span className="chat-source-ref-text">"{ref.relevant_text}"</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    ))}
+
+                    {loading && (
+                        <div className="chat-msg assistant">
+                            <div className="chat-msg-avatar">🤖</div>
+                            <div className="chat-msg-content">
+                                <div className="chat-msg-header">
+                                    <span className="chat-msg-name">AskMyNotes</span>
+                                </div>
+                                <div className="chat-typing">
+                                    <span></span><span></span><span></span>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {error && (
+                        <div className="chat-error">{error}</div>
+                    )}
+
+                    <div ref={chatEndRef} />
+                </div>
+
+                {/* Input Bar */}
+                <div className="chat-input-bar">
+                    <div className="chat-style-row">
+                        {styles.map(s => (
+                            <button
+                                key={s.id}
+                                className={`chat-style-pill ${style === s.id ? 'active' : ''}`}
+                                onClick={() => setStyle(s.id)}
+                            >
+                                {s.emoji} {s.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="chat-input-row">
+
+                        <textarea
+                            ref={inputRef}
+                            className="chat-input"
+                            placeholder="Ask something about your notes..."
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            onKeyDown={handleKeyDown}
+                            rows={1}
+                            onInput={(e) => {
+                                e.target.style.height = 'auto'
+                                e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'
+                            }}
+                        />
+                        <button
+                            className={`chat-send-btn ${(!query.trim() || loading) ? 'disabled' : ''}`}
+                            onClick={handleSubmit}
+                            disabled={!query.trim() || loading}
+                        >
+                            {loading ? (
+                                <span className="chat-send-spinner"></span>
+                            ) : (
+                                <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                    <path d="M3 10L17 3L10 17L9 11L3 10Z" fill="currentColor" />
+                                </svg>
+                            )}
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+
+            {/* ====== RIGHT SIDEBAR: Mind Map Canvas ====== */}
+            {mindmapOpen && mindmapData && (
+                <div className="mindmap-panel" style={{ width: mindmapWidth }}>
+                    <div className="mindmap-resize-handle" onMouseDown={handleResizeStart} />
+                    <div className="mindmap-panel-header">
+                        <h3>🧠 Mind Map</h3>
+                        <button className="mindmap-close-btn" onClick={() => setMindmapOpen(false)}>✕</button>
+                    </div>
+                    <MindMapCanvas data={mindmapData} />
+                </div>
             )}
-        </section>
+        </div>
     )
 }

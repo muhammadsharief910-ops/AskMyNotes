@@ -23,14 +23,7 @@ export default function PageLoader() {
     return (
         <div className="page-loader" ref={loaderRef}>
             <div className="loader-content">
-                <svg className="loader-logo" width="60" height="60" viewBox="0 0 36 36" fill="none">
-                    <rect width="36" height="36" rx="8" fill="#C75050" />
-                    <rect x="8" y="8" width="8" height="8" rx="2" fill="#fff" />
-                    <rect x="20" y="8" width="8" height="8" rx="2" fill="#fff" />
-                    <rect x="14" y="14" width="8" height="8" rx="2" fill="#fff" />
-                    <rect x="8" y="20" width="8" height="8" rx="2" fill="#fff" />
-                    <rect x="20" y="20" width="8" height="8" rx="2" fill="#fff" />
-                </svg>
+                <img className="loader-logo" src="/logo.png" alt="AskMyNotes" style={{ width: 60, height: 60, borderRadius: 12 }} />
                 <div className="loader-bar"><div className="loader-progress"></div></div>
             </div>
         </div>

@@ -1,18 +1,6 @@
-import { useEffect } from 'react'
-import gsap from 'gsap'
 import { onLoaderDone } from '../utils/loaderDone.js'
 
 export default function Footer({ onNavClick }) {
-    useEffect(() => {
-        const cleanup = onLoaderDone(() => {
-            gsap.from('.footer-inner', {
-                scrollTrigger: { trigger: '.footer', start: 'top 90%', toggleActions: 'play none none none' },
-                opacity: 0, y: 30, duration: 0.8, ease: 'power2.out'
-            })
-        })
-
-        return cleanup
-    }, [])
 
     const handleLinkClick = (e, href) => {
         e.preventDefault()
@@ -24,15 +12,8 @@ export default function Footer({ onNavClick }) {
             <div className="footer-inner">
                 <div className="footer-left">
                     <a href="#" className="footer-logo" onClick={(e) => handleLinkClick(e, '#hero')}>
-                        <svg className="logo-icon" width="32" height="32" viewBox="0 0 36 36" fill="none">
-                            <rect width="36" height="36" rx="8" fill="#C75050" />
-                            <rect x="8" y="8" width="8" height="8" rx="2" fill="#fff" />
-                            <rect x="20" y="8" width="8" height="8" rx="2" fill="#fff" />
-                            <rect x="14" y="14" width="8" height="8" rx="2" fill="#fff" />
-                            <rect x="8" y="20" width="8" height="8" rx="2" fill="#fff" />
-                            <rect x="20" y="20" width="8" height="8" rx="2" fill="#fff" />
-                        </svg>
-                        <span className="logo-text">REASONAL</span>
+                        <img className="logo-icon" src="/logo.png" alt="AskMyNotes" style={{ width: 32, height: 32, borderRadius: 6 }} />
+                        <span className="logo-text">AskMyNotes <span style={{ opacity: 0.5, fontWeight: 400 }}>/HashCoders</span></span>
                     </a>
                     <div className="social-icons">
                         <a href="#" className="social-icon" aria-label="Instagram">

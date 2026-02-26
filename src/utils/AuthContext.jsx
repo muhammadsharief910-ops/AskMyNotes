@@ -1,7 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react'
-import { onAuthStateChanged } from 'firebase/auth'
-import { auth } from '../config/firebase.js'
-import { logout as firebaseLogout } from '../services/authService.js'
+import { supabase } from '../config/supabase.js'
+import { logout as supabaseLogout } from '../services/authService.js'
 
 const AuthContext = createContext()
 
@@ -10,15 +9,25 @@ export function AuthProvider({ children }) {
     const [loading, setLoading] = useState(true)
 
     useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-            setUser(firebaseUser)
+        // Get initial session
+        supabase.auth.getSession().then(({ data: { session } }) => {
+            setUser(session?.user ?? null)
             setLoading(false)
         })
-        return () => unsubscribe()
+
+        // Listen for auth state changes
+        const { data: { subscription } } = supabase.auth.onAuthStateChange(
+            (_event, session) => {
+                setUser(session?.user ?? null)
+                setLoading(false)
+            }
+        )
+
+        return () => subscription.unsubscribe()
     }, [])
 
     const logout = async () => {
-        await firebaseLogout()
+        await supabaseLogout()
         setUser(null)
     }
 
